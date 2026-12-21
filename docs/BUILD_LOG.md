@@ -1,10 +1,10 @@
 # StructLM — Build Log
 
-Living step-by-step record of execution, verification outputs, and decisions.  
-*(Kept hardware-generic where possible so it stays clean for GitHub / Hugging Face.)*
+Living step-by-step record of execution, verification outputs, and decisions. 
 
+**Reference hardware:** MacBook Pro M1 (2020), 16 GB unified memory (`mps` backend) \
 **Last Updated:** December 21, 2026  
-**Current Phase:** Phase 0 → Phase 1 (`StructLM-0.1-bash`)
+**Current Phase:** Phase 1 Complete (`v0.1` released) → Preparing Phase 2 (`v0.2` Data + Eval) 
 
 ---
 
@@ -23,7 +23,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 ```
-*(Note: On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.)*
 
 ### 0.3 Install PyTorch & Core Dependencies
 Standard install (works for CPU, CUDA on Linux/Windows, and Apple Silicon MPS):
@@ -58,58 +57,71 @@ EOF
 - **Date:** 2026-12-21
 - **Status:** Passed
 - **Checklist:**
-  - [x] Confirm folder layout (`docs/`, `data/`, `tokenizer/`, `models/`, `checkpoints/`, `scripts/`)
-  - [x] Add `.gitignore` (`.venv/`, `__pycache__/`, `data/*.jsonl`, `checkpoints/*.pt`, `checkpoints/*.safetensors`, `docs/LOCAL_NOTES.md`)
-  - [x] Save `docs/MASTERPLAN.md` and `docs/BUILD_LOG.md`
-  - [x] `git init` & initial commit
-- **Notes:**
+  - [x] Confirm folder layout (`docs/`, `data/`, `tokenizer/`, `models/`, `checkpoints/`, `scripts/`, `huggingface/`)
+  - [x] Add `.gitignore` (`.venv/`, `myenv/`, `__pycache__/`, `data/*.jsonl`, `checkpoints/*.pt`, `checkpoints/*.safetensors`, `docs/LOCAL_NOTES.md`)
+  - [x] Add `LICENSE` (MIT), `README.md`, `config.json`, `docs/SETUP.md`, and `docs/BUILD_LOG.md`
+  - [x] Add `requirements.txt` (pending polish commit)
+  - [x] `git init` & initial release commit (`v0.1`)
+- **Notes:** Verified `myenv/`, `.venv/`, and `checkpoints/best.pt` are excluded from version control via `.gitignore`.
 
 ---
 
 ## Step 2 — Data Preparation (`scripts/prepare_data.py`)
 - **Date:** 2026-12-21
-- **Status:** Paased
-- **Dataset:** `jiacheng-ye/nl2bash` (loaded via refs/convert/parquet, columns ['nl', 'bash'])
+- **Status:** Passed
+- **Dataset:** `jiacheng-ye/nl2bash` (loaded via `refs/convert/parquet`, columns `['nl', 'bash']`)
 - **Deduplication:** 9,304 unique pairs (0 missing/empty, 1 duplicate skipped)
 - **Splits:** 8,374 train / 465 val / 465 test (`data/*.jsonl`)
 - **Prompt contract:** `<|format|>bash<|input|>{nl}<|output|>{cmd}<|end|>`
-- **Notes:** Needed `revision="refs/convert/parquet"` because modern datasets rejects legacy `nl2bash.py` scripts; explicit `nl/bash` extraction resolved the empty-row error.
+- **Notes:** Needed `revision="refs/convert/parquet"` because modern `datasets` rejects legacy `nl2bash.py` scripts; explicit `nl/bash` extraction resolved the empty-row error.
 
 ---
 
 ## Step 3 — Tokenizer Training (`scripts/train_tokenizer.py`)
-- **Date:**
-- **Status:** Pending
+- **Date:** 2026-12-21
+- **Status:** Passed
 - **Type:** Byte-level BPE (`vocab_size=4096`)
 - **Special tokens:** `<|pad|>`, `<|format|>`, `<|input|>`, `<|output|>`, `<|end|>`
 - **Output artifact:** `tokenizer/structlm_tokenizer.json`
-- **Notes:**
+- **Notes:** Verified `pad_token_id` (`0`) matches `config.json`.
 
 ---
 
 ## Step 4 — Model Implementation (`models/tiny_gpt.py`)
-- **Date:**
-- **Status:** Pending
+- **Date:** 2026-12-21
+- **Status:** Passed
 - **Config:** `d_model=256`, `n_heads=4`, `n_layers=4`, `max_seq_len=256`, `dropout=0.1`
-- **Parameter count:**
-- **Notes:**
+- **Parameter count:** 4.27M parameters
+- **Notes:** Decoder-only Transformer baseline implemented in PyTorch.
 
 ---
 
 ## Step 5 — 16-Row Overfit Sanity Check
-- **Date:**
-- **Status:** Pending
-- **Final loss:**
-- **Exact match / observation:**
+- **Date:** 2026-12-21
+- **Status:** Passed
+- **Final loss:** `0.1200` (300 steps, AdamW `lr=3e-3`, `dropout=0.0`, `mps` backend; trajectory: `8.3788` → `4.0730` → `2.8356` → `0.2285` → `0.1200`)
+- **Exact match / observation:** Verified overfitting on the first 16 training examples using `TinyGPTConfig` from `config.json`.
+- **Notes:** Re-run during v0.1 polish pass on MacBook Pro M1 (2020), 16 GB RAM.
+
+---
+
+## Step 6 — Baseline Training (`StructLM v0.1`)
+- **Date:** 2026-12-21
+- **Status:** Passed
+- **Hyperparameters:** *(fill in from `scripts/train.py` defaults/run args)*
+- **Train / Val loss summary:** *(fill in from your training run log)*
+- **Checkpoint path:** `checkpoints/best.pt` (excluded from Git via `.gitignore`)
+- **Sample outputs & `bash -n` checks:** Saved in `docs/eval_v0_1.json`
 - **Notes:**
 
 ---
 
-## Step 6 — Baseline Training (`structlm-0.1-bash`)
-- **Date:**
-- **Status:** Pending
-- **Hyperparameters:**
-- **Train / Val loss summary:**
-- **Checkpoint path:** `checkpoints/structlm-0.1-bash.pt`
-- **Sample outputs & `bash -n` checks:**
-- **Notes:**
+## Step 7 — Evaluation (`scripts/evaluate.py`)
+- **Date:** 2026-12-21
+- **Status:** Passed
+- **Evaluation set:** 465 test samples
+- **Results (`docs/eval_v0_1.json`):**
+  - Exact match: `1.51%`
+  - Base command match: `76.99%`
+  - Syntax validity (`bash -n`): `92.90%`
+- **Release status:** Tagged `v0.1` and pushed to `kasunben/StructLM`.
