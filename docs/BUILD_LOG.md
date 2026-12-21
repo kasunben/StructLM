@@ -163,3 +163,12 @@ Added partial-credit and normalization metrics to `scripts/evaluate.py` while ke
 | **Avg token F1** | `0.4346` | Overall token overlap with target commands |
 
 Raw report saved to `outputs/v01_eval_v2metrics.json` (gitignored).
+
+## v0.2 Step 3 — Dataset Audit & Cleaning (`data/train_clean.jsonl`)
+
+Audited `train` (8,374), `val` (465), and `test` (465) with `scripts/audit_data.py`:
+- Zero empty rows, zero exact `(nl, cmd)` duplicates, and zero exact train/val or train/test overlap.
+- Found 14 syntax-invalid rows in `train.jsonl` (curly quotes, `find` parentheses, and `|&` pipes), all in `train`.
+
+Added `scripts/clean_train.py` to normalize curly quotes, rewrite `|&` to `2>&1 |`, escape unescaped `find` grouping parens, and verify with `bash -n`:
+- Output: `data/train_clean.jsonl` (`8,374` kept, `14` repaired, `0` dropped; `val` and `test` left untouched).
