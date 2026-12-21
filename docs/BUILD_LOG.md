@@ -143,3 +143,23 @@ Key takeaways for `v0.2`:
 - Flag/option drift (~62%) and base-command misses (~23%) dominate; quoting/flag equivalence (`0.65%`) is only a minor share of misses.
 - Model exhibits template drift, repetition loops on `ssh`/pipelines, and numeric/path argument drift.
 - Prioritizing data cleaning/deduplication + upgraded eval (normalized match, flag F1) ahead of scaling `TinyGPT`.
+
+## v0.2 Step 2 — Upgraded Evaluation Metrics (`n = 465`)
+
+Added partial-credit and normalization metrics to `scripts/evaluate.py` while keeping the original `v0.1` metrics for direct comparison:
+- `normalized_match`: exact match after collapsing whitespace, normalizing quotes, and sorting short flags
+- `flag_f1`: F1 overlap on command flags/options
+- `token_f1`: F1 overlap across command tokens
+
+### v0.1 Baseline Under v0.2 Rubric
+
+| Metric | `v0.1` Score (`n = 465`) | Notes |
+| --- | ---: | --- |
+| **Exact match** | `7/465` (`1.51%`) | Strict character-for-character match |
+| **Normalized match** | `10/465` (`2.15%`) | +3 matches (`+0.64%`) from quote/space/flag-order normalization |
+| **Base command match** | `358/465` (`76.99%`) | Strong at selecting the main command |
+| **Bash syntax valid** | `432/465` (`92.90%`) | Strong shell syntax validity |
+| **Avg flag F1** | `0.4277` | Tracks partial credit on the main `v0.1` bottleneck (flags/options) |
+| **Avg token F1** | `0.4346` | Overall token overlap with target commands |
+
+Raw report saved to `outputs/v01_eval_v2metrics.json` (gitignored).
