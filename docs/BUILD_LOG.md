@@ -125,3 +125,21 @@ EOF
   - Base command match: `76.99%`
   - Syntax validity (`bash -n`): `92.90%`
 - **Release status:** Tagged `v0.1` and pushed to `kasunben/StructLM`.
+
+## v0.2 Step 1 — v0.1 Full Error Analysis (`n = 465`)
+
+Added `--save-all` to `scripts/evaluate.py` to export all 465 test predictions to `outputs/v01_eval_full.json` (kept `outputs/` untracked/gitignored), then ran `scripts/error_analysis_v01.py`.
+
+| Bucket | Count | Share |
+| --- | ---: | ---: |
+| `wrong_flags_or_options` | 289 | 62.15% |
+| `wrong_base_command` | 107 | 23.01% |
+| `args_or_pipeline_diff` | 31 | 6.67% |
+| `path_or_placeholder_mismatch` | 28 | 6.02% |
+| `exact_match` | 7 | 1.51% |
+| `equivalent_formatting` | 3 | 0.65% |
+
+Key takeaways for `v0.2`:
+- Flag/option drift (~62%) and base-command misses (~23%) dominate; quoting/flag equivalence (`0.65%`) is only a minor share of misses.
+- Model exhibits template drift, repetition loops on `ssh`/pipelines, and numeric/path argument drift.
+- Prioritizing data cleaning/deduplication + upgraded eval (normalized match, flag F1) ahead of scaling `TinyGPT`.

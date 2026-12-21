@@ -62,3 +62,7 @@ python -m scripts.generate --temperature 0.0 --max-new-tokens 64
 - `find files larger than 100M in /var/log` $\rightarrow$ `find /var/log -size +10M`
 
 Small models trained on ~8.3k examples capture common CLI idioms well, but can drift on exact flags, paths, or rare literals.
+
+## Model Weights & Tokenizer
+The `v0.1` checkpoint (`best.pt`), config, tokenizer, and model card are hosted on Hugging Face:
+- Model repo: https://huggingface.co/kasunben/StructLM (tag `v0.1`)
