@@ -13,3 +13,8 @@ checkpoints/*.safetensors
 docs/LOCAL_NOTES.md
 myenv/
 outputs/
+
+# Model weights, eval reports, and derived training splits
+checkpoints/
+outputs/
+data/*_clean.jsonl
