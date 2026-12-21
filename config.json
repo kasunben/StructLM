@@ -1,0 +1,11 @@
+{
+  "model_type": "tiny_gpt",
+  "vocab_size": 4096,
+  "d_model": 256,
+  "n_heads": 4,
+  "n_layers": 4,
+  "max_seq_len": 256,
+  "dropout": 0.1,
+  "pad_token_id": 0,
+  "tie_weights": true
+}

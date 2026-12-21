@@ -1,0 +1,92 @@
+{
+  "metrics": {
+    "samples": 465,
+    "exact_match_rate": 0.0151,
+    "base_command_match_rate": 0.7699,
+    "bash_syntax_valid_rate": 0.929,
+    "temperature": 0.0,
+    "max_new_tokens": 64
+  },
+  "examples": [
+    {
+      "nl": "search for al cpp files in current folder and display distinct parent directory of these files in sorted order",
+      "ref_cmd": "find . -name \"*.cpp\" -exec dirname {} + | sort -u",
+      "pred_cmd": "find . -name '*.cpp' | xargs -I {} -n1 grep -l \"string\"",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "SSH into host \"$1\" using key file \"/path/to/ssh/secret/key\" and execute command \"$2\"",
+      "ref_cmd": "ssh -i /path/to/ssh/secret/key $1 $2",
+      "pred_cmd": "ssh -p $path \"$path\" -p $path\"",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": false
+    },
+    {
+      "nl": "display all the files having spaces in the current folder",
+      "ref_cmd": "find . -name \"filename including space\" -print0",
+      "pred_cmd": "find . -name \"filename\"",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "List all regular files in the current directory tree",
+      "ref_cmd": "find . -type f | xargs ls -l",
+      "pred_cmd": "find . -type f -print0 | xargs -0 ls -l",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "find StringBuffer in all *.java files, ignoring case",
+      "ref_cmd": "find . -type f -name \"*.java\" -exec grep -il string {} \\;",
+      "pred_cmd": "find . -type f -iname \"*.java\" -exec grep -H \"needle\" {} \\;",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "Create an empty file 'last.check' in directory pointed by variable \"log_dir\", with specified timestamp.",
+      "ref_cmd": "touch -m 201111301200.00 $log_dir/last.check",
+      "pred_cmd": "mkdir -p \"$FILE\"",
+      "exact_match": false,
+      "base_cmd_match": false,
+      "syntax_valid": true
+    },
+    {
+      "nl": "Check that the master SSH control socket \"my-ctrl-socket\" to \"jm@sampledomain.com\" is running",
+      "ref_cmd": "ssh -S my-ctrl-socket -O check jm@sampledomain.com",
+      "pred_cmd": "ssh -p \"my-keygen -p \"my-keygen -p \"my-keygen\"",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "Find all files/directories under /myfiles that were modified 2 days ago",
+      "ref_cmd": "find /myfiles -mtime 2",
+      "pred_cmd": "find /myfiles -mtime 1",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "Find all regular .html files in the /var/www directory tree",
+      "ref_cmd": "find /var/www -type f -name \"*.html\"",
+      "pred_cmd": "find /var/www/ -type f -name \"*.html\"",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    },
+    {
+      "nl": "find files changed in the last 1 day",
+      "ref_cmd": "find . -mtime -1 -type f",
+      "pred_cmd": "find . -mtime -1",
+      "exact_match": false,
+      "base_cmd_match": true,
+      "syntax_valid": true
+    }
+  ]
+}
