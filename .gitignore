@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Data & Model Artifacts
+data/*.jsonl
+checkpoints/*.pt
+checkpoints/*.safetensors
+
+# Local / OS
+.DS_Store
+docs/LOCAL_NOTES.md
