@@ -12,6 +12,10 @@ from tokenizers import Tokenizer
 
 from models.tiny_gpt import TinyGPT, TinyGPTConfig
 
+import re
+import shlex
+from collections import Counter
+
 
 def select_device(requested: str) -> torch.device:
     if requested == "auto":
@@ -85,6 +89,57 @@ def check_bash_syntax(cmd: str) -> bool:
         return False
 
 
+def tokenize_cmd(cmd: str) -> list[str]:
+    cmd = cmd.strip()
+    if not cmd:
+        return []
+    try:
+        return shlex.split(cmd)
+    except ValueError:
+        return cmd.split()
+
+
+def normalize_cmd(cmd: str) -> str:
+    tokens = tokenize_cmd(cmd)
+    norm = []
+    for tok in tokens:
+        if re.fullmatch(r"-[A-Za-z]{2,}", tok):
+            norm.append("-" + "".join(sorted(tok[1:])))
+        else:
+            norm.append(tok)
+    return " ".join(norm)
+
+
+def extract_flags(tokens: list[str]) -> set[str]:
+    return {t for t in tokens if t.startswith("-") and t != "-"}
+
+
+def f1_score_sets(pred_items: set[str], ref_items: set[str]) -> float:
+    if not pred_items and not ref_items:
+        return 1.0
+    if not pred_items or not ref_items:
+        return 0.0
+    overlap = len(pred_items & ref_items)
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(pred_items)
+    recall = overlap / len(ref_items)
+    return 2 * precision * recall / (precision + recall)
+
+
+def token_f1(pred_tokens: list[str], ref_tokens: list[str]) -> float:
+    if not pred_tokens and not ref_tokens:
+        return 1.0
+    if not pred_tokens or not ref_tokens:
+        return 0.0
+    overlap = sum((Counter(pred_tokens) & Counter(ref_tokens)).values())
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(pred_tokens)
+    recall = overlap / len(ref_tokens)
+    return 2 * precision * recall / (precision + recall)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate StructLM on a test JSONL split.")
     parser.add_argument("--test-file", type=Path, default=Path("data/test.jsonl"))
@@ -132,6 +187,10 @@ def main() -> None:
     syntax_valid = 0
     examples: list[dict] = []
 
+    norm_exact_matches = 0
+    flag_f1_sum = 0.0
+    token_f1_sum = 0.0
+
     for idx, row in enumerate(rows):
         nl, ref_cmd = parse_row(row)
         prompt_text = build_prompt(nl)
@@ -157,6 +216,17 @@ def main() -> None:
         is_base = bool(ref_cmd) and (base_command(pred_cmd) == base_command(ref_cmd))
         is_syntax = check_bash_syntax(pred_cmd)
 
+        pred_tokens = tokenize_cmd(pred_cmd)
+        ref_tokens = tokenize_cmd(ref_cmd)
+
+        is_norm_exact = normalize_cmd(pred_cmd) == normalize_cmd(ref_cmd)
+        cur_flag_f1 = f1_score_sets(extract_flags(pred_tokens), extract_flags(ref_tokens))
+        cur_token_f1 = token_f1(pred_tokens, ref_tokens)
+
+        norm_exact_matches += int(is_norm_exact)
+        flag_f1_sum += cur_flag_f1
+        token_f1_sum += cur_token_f1
+
         exact_matches += int(is_exact)
         base_cmd_matches += int(is_base)
         syntax_valid += int(is_syntax)
@@ -170,14 +240,21 @@ def main() -> None:
                     "exact_match": is_exact,
                     "base_cmd_match": is_base,
                     "syntax_valid": is_syntax,
+                    "normalized_match": is_norm_exact,
+                    "flag_f1": round(cur_flag_f1, 4),
+                    "token_f1": round(cur_token_f1, 4),
                 }
             )
 
+
     metrics = {
         "samples": total,
-        "exact_match_rate": round(exact_matches / max(1, total), 4),
-        "base_command_match_rate": round(base_cmd_matches / max(1, total), 4),
-        "bash_syntax_valid_rate": round(syntax_valid / max(1, total), 4),
+        "exact_match_rate": round(exact_matches / total, 4),
+        "normalized_match_rate": round(norm_exact_matches / total, 4),
+        "base_command_match_rate": round(base_cmd_matches / total, 4),
+        "bash_syntax_valid_rate": round(syntax_valid / total, 4),
+        "avg_flag_f1": round(flag_f1_sum / total, 4),
+        "avg_token_f1": round(token_f1_sum / total, 4),
         "temperature": args.temperature,
         "max_new_tokens": args.max_new_tokens,
     }
@@ -186,6 +263,10 @@ def main() -> None:
     print(f"Exact match           : {exact_matches}/{total} ({metrics['exact_match_rate']:.2%})")
     print(f"Base command match    : {base_cmd_matches}/{total} ({metrics['base_command_match_rate']:.2%})")
     print(f"Bash syntax valid (n) : {syntax_valid}/{total} ({metrics['bash_syntax_valid_rate']:.2%})")
+
+    print(f"Normalized match      : {norm_exact_matches}/{total} ({norm_exact_matches / total:.2%})")
+    print(f"Avg flag F1           : {flag_f1_sum / total:.4f}")
+    print(f"Avg token F1          : {token_f1_sum / total:.4f}")
 
     if args.report_out is not None:
         args.report_out.parent.mkdir(parents=True, exist_ok=True)
