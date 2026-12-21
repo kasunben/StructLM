@@ -55,24 +55,25 @@ EOF
 ---
 
 ## Step 1 — Repo Skeleton & Initial Commit
-- **Date:**
-- **Status:** Pending
+- **Date:** 2026-12-21
+- **Status:** Passed
 - **Checklist:**
-  - [ ] Confirm folder layout (`docs/`, `data/`, `tokenizer/`, `models/`, `checkpoints/`, `scripts/`)
-  - [ ] Add `.gitignore` (`.venv/`, `__pycache__/`, `data/*.jsonl`, `checkpoints/*.pt`, `checkpoints/*.safetensors`, `docs/LOCAL_NOTES.md`)
-  - [ ] Save `docs/MASTERPLAN.md` and `docs/BUILD_LOG.md`
-  - [ ] `git init` & initial commit
+  - [x] Confirm folder layout (`docs/`, `data/`, `tokenizer/`, `models/`, `checkpoints/`, `scripts/`)
+  - [x] Add `.gitignore` (`.venv/`, `__pycache__/`, `data/*.jsonl`, `checkpoints/*.pt`, `checkpoints/*.safetensors`, `docs/LOCAL_NOTES.md`)
+  - [x] Save `docs/MASTERPLAN.md` and `docs/BUILD_LOG.md`
+  - [x] `git init` & initial commit
 - **Notes:**
 
 ---
 
 ## Step 2 — Data Preparation (`scripts/prepare_data.py`)
-- **Date:**
-- **Status:** Pending
-- **Dataset:** `jiacheng-ye/nl2bash`
+- **Date:** 2026-12-21
+- **Status:** Paased
+- **Dataset:** `jiacheng-ye/nl2bash` (loaded via refs/convert/parquet, columns ['nl', 'bash'])
+- **Deduplication:** 9,304 unique pairs (0 missing/empty, 1 duplicate skipped)
+- **Splits:** 8,374 train / 465 val / 465 test (`data/*.jsonl`)
 - **Prompt contract:** `<|format|>bash<|input|>{nl}<|output|>{cmd}<|end|>`
-- **Row counts (train / val / test):**
-- **Notes:**
+- **Notes:** Needed `revision="refs/convert/parquet"` because modern datasets rejects legacy `nl2bash.py` scripts; explicit `nl/bash` extraction resolved the empty-row error.
 
 ---
 
