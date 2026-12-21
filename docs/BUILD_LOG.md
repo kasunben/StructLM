@@ -172,3 +172,20 @@ Audited `train` (8,374), `val` (465), and `test` (465) with `scripts/audit_data.
 
 Added `scripts/clean_train.py` to normalize curly quotes, rewrite `|&` to `2>&1 |`, escape unescaped `find` grouping parens, and verify with `bash -n`:
 - Output: `data/train_clean.jsonl` (`8,374` kept, `14` repaired, `0` dropped; `val` and `test` left untouched).
+
+## v0.2 Step 4 — Retraining & Evaluation Investigation (No-Op Result)
+
+Trained `v0.2` on `data/train_clean.jsonl` (8,374 rows, 0 `bash -n` errors) and evaluated `checkpoints/v02/best.pt` on `data/test.jsonl` (465 rows):
+
+- **Validation loss:** Dropped steadily from `4.1552` to `2.5513` (epoch 10, step 2620, `662.2s` on MPS).
+- **Test metrics (`outputs/v02_eval.json`):*- Identical to `v0.1` (`outputs/v01_eval_v2metrics.json`):
+- Exact match: `7/465` (`1.51%`)
+- Normalized match: `10/465` (`2.15%`)
+- Base command match: `358/465` (`76.99%`)
+- Syntax valid: `432/465` (`92.90%`)
+- Avg flag F1: `0.4277` | Avg token F1: `0.4346`
+
+
+- **Prediction diff:** `0 / 465` differences vs `v0.1`.
+- **Root cause:** Confirmed `evaluate.py` loads `--checkpoint` as expected, and both checkpoints share the same seed (`42`), row order, and final step (`2620`). Max `token_emb.weight` diff between `checkpoints/best.pt` and `checkpoints/v02/best.pt` is `6.90e-06`—the 14 repaired rows (`0.17%` of `train`) were too small a change to shift greedy test predictions.
+- **Takeaway:** `v0.2` is a data-hygiene win (`scripts/clean_train.py` + `data/train_clean.jsonl`), not a weight/metric improvement. Next iteration needs a stronger lever (e.g., different seed/schedule, deduplication, or target normalization).
