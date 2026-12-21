@@ -11,3 +11,4 @@ checkpoints/*.safetensors
 # Local / OS
 .DS_Store
 docs/LOCAL_NOTES.md
+myenv/
