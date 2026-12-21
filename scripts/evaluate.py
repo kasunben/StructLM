@@ -93,6 +93,7 @@ def main() -> None:
     parser.add_argument("--export-config", type=Path, default=None, help="Optional path to write config.json.")
     parser.add_argument("--report-out", type=Path, default=None, help="Optional JSON report output path.")
     parser.add_argument("--limit", type=int, default=0, help="Evaluate only the first N rows (0 = all).")
+    parser.add_argument("--save-all", action="store_true", help="Save all evaluated rows in report['examples'] instead of the first 10.",)
     parser.add_argument("--max-new-tokens", type=int, default=64)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top-k", type=int, default=20)
@@ -160,7 +161,7 @@ def main() -> None:
         base_cmd_matches += int(is_base)
         syntax_valid += int(is_syntax)
 
-        if idx < 10:
+        if args.save_all or idx < 10:
             examples.append(
                 {
                     "nl": nl,
