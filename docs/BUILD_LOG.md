@@ -259,4 +259,24 @@ Paired bootstrap over val rows (95% intervals):
 
 In experiment 3, command loss reached its minimum of `2.1991` at step `3400` (epoch 13), then rose to `2.3506` by step `7860` while training loss kept falling. The 10-epoch schedule stopped too early, and 30 epochs overfits.
 
-**Caveats:** one seed, and the intervals cover row sampling only. The same val rows were used to select checkpoints and compare experiments, so these scores may be slightly optimistic.
+**Caveats:** the table above is one seed (see the repeat below), and the intervals cover row sampling only. The same val rows were used to select checkpoints and compare experiments, so these scores may be slightly optimistic.
+
+### Seed 43 repeat (2026-12-22)
+
+Reran the baseline and experiment 3 with `--seed 43`; data and tokenizers were unchanged.
+
+| Val metric (`n = 465`) | Baseline, 42 | Baseline, 43 | Exp 3, 42 | Exp 3, 43 | Mean gain (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exact match | `17` | `13` | `33` | `25` (`5.38%`) | `+3.0` points (`+1.5` to `+4.6`) |
+| Normalized match | `20` | `16` | `38` | `32` (`6.88%`) | `+3.7` points (`+2.0` to `+5.4`) |
+| Base command match | `372` | `363` | `369` | `372` (`80.00%`) | `+0.6` points (`-2.0` to `+3.2`) |
+| Base match, non-`find` rows | `65/155` | `57/155` | `72/155` | `82/155` | not computed |
+| Bash syntax valid | `432` | `435` | `429` | `430` (`92.47%`) | `-0.9` points (`-3.0` to `+1.3`) |
+| Avg flag F1 | `0.4167` | `0.4266` | `0.4924` | `0.4722` | `+0.061` (`+0.034` to `+0.088`) |
+| Avg token F1 | `0.4331` | `0.4405` | `0.4961` | `0.4990` | `+0.061` (`+0.045` to `+0.076`) |
+| Best checkpoint step | `2620` | `2600` | `3400` | `4200` | |
+
+- **The gain repeats, but is smaller for some metrics.** With seed 43 alone, the gains in exact match (`+2.6` points), normalized match (`+3.4`), flag F1 (`+0.046`), and token F1 (`+0.059`) all have intervals above zero.
+- **One preset target was missed.** Before the run, the bar was flag F1 and token F1 of about `0.48` and clearly more than 17 exact matches. Flag F1 reached `0.4722`; the other two passed.
+- **Best training length:** command loss bottomed at `2.2218` (step `4200`, epoch 17) and ended at `2.3211`. Both seeds were at their best around epochs 13 to 17.
+- Intervals resample val rows and average the two seeds; two seeds are too few to measure seed variance well.
