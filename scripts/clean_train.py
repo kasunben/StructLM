@@ -18,14 +18,37 @@ def parse_row(row: dict) -> tuple[str, str]:
     return nl, cmd
 
 
+# Quoted strings and backslash escapes match first, so only bare parens are escaped.
+QUOTED_ESCAPED_OR_PAREN = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.|[()]""")
+
+
+def escape_bare_parens(cmd: str) -> str:
+    return QUOTED_ESCAPED_OR_PAREN.sub(
+        lambda m: "\\" + m[0] if m[0] in ("(", ")") else m[0], cmd
+    )
+
+
 def repair_cmd(cmd: str) -> str:
+    """Apply repairs one at a time, stopping as soon as the command parses."""
     cmd = cmd.translate(TRANSLATE_QUOTES)
+    if is_valid_bash(cmd):
+        return cmd
     # Replace Bash 4+ `|&` with POSIX/Bash-3.2 compatible `2>&1 |`
     cmd = re.sub(r"\|\s*&", "2>&1 |", cmd)
+    if is_valid_bash(cmd):
+        return cmd
     # Escape unescaped grouping parens in `find` commands
     if re.match(r"^\s*find\b", cmd):
-        cmd = re.sub(r"(?<!\\)([()])", r"\\\1", cmd)
+        cmd = escape_bare_parens(cmd)
     return cmd
+
+
+def replace_cmd_in_text(text: str, old: str, new: str) -> str:
+    """Keep `text` in sync with the command: it is the field train.py reads."""
+    old_tail = f"<|output|>{old}<|end|>"
+    if not text.endswith(old_tail):
+        raise ValueError(f"Row 'text' does not end with its command: {old!r}")
+    return text[: -len(old_tail)] + f"<|output|>{new}<|end|>"
 
 
 def is_valid_bash(cmd: str) -> bool:
@@ -69,6 +92,8 @@ def main():
                         break
                 else:
                     row["cmd"] = fixed
+                if "text" in row:
+                    row["text"] = replace_cmd_in_text(row["text"], cmd, fixed)
                 fout.write(json.dumps(row) + "\n")
                 kept += 1
                 repaired += 1

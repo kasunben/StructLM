@@ -3,7 +3,7 @@
 Living step-by-step record of execution, verification outputs, and decisions. 
 
 **Reference hardware:** MacBook Pro M1 (2020), 16 GB unified memory (`mps` backend) \
-**Last Updated:** December 21, 2026  
+**Last Updated:** December 22, 2026  
 **Current Phase:** Phase 1 Complete (`v0.1` released) → Preparing Phase 2 (`v0.2` Data + Eval) 
 
 ---
@@ -172,20 +172,23 @@ Audited `train` (8,374), `val` (465), and `test` (465) with `scripts/audit_data.
 
 Added `scripts/clean_train.py` to normalize curly quotes, rewrite `|&` to `2>&1 |`, escape unescaped `find` grouping parens, and verify with `bash -n`:
 - Output: `data/train_clean.jsonl` (`8,374` kept, `14` repaired, `0` dropped; `val` and `test` left untouched).
+- Validity was checked with macOS Bash 3.2, which rejects `|&`; those rows are valid in Bash 4+.
 
-## v0.2 Step 4 — Retraining & Evaluation Investigation (No-Op Result)
+**Correction (2026-12-22):** The original script updated only `cmd`, not the `text` field that `scripts/train.py` reads, so none of the 14 repairs reached training. It also escaped a paren inside a quoted `grep` pattern (`'main('` → `'main\('`). Both are fixed: repairs now update `text` too, stop as soon as the command parses, and leave quoted parens alone. The regenerated file has 14 changed `cmd` values, 14 matching `text` changes, and 0 `text`/`cmd` mismatches across 8,374 rows.
 
-Trained `v0.2` on `data/train_clean.jsonl` (8,374 rows, 0 `bash -n` errors) and evaluated `checkpoints/v02/best.pt` on `data/test.jsonl` (465 rows):
+## v0.2 Step 4 — Retraining & Evaluation Investigation (Invalid: Same Data as `v0.1`)
+
+> **Corrected 2026-12-22:** This run did not test the data cleaning. Its training text was identical to `v0.1`.
+
+Trained `v0.2` on the original `data/train_clean.jsonl` (8,374 rows; repairs present in `cmd` only) and evaluated `checkpoints/v02/best.pt` on `data/test.jsonl` (465 rows):
 
 - **Validation loss:** Dropped steadily from `4.1552` to `2.5513` (epoch 10, step 2620, `662.2s` on MPS).
-- **Test metrics (`outputs/v02_eval.json`):*- Identical to `v0.1` (`outputs/v01_eval_v2metrics.json`):
-- Exact match: `7/465` (`1.51%`)
-- Normalized match: `10/465` (`2.15%`)
-- Base command match: `358/465` (`76.99%`)
-- Syntax valid: `432/465` (`92.90%`)
-- Avg flag F1: `0.4277` | Avg token F1: `0.4346`
-
-
+- **Test metrics (`outputs/v02_eval.json`):** Identical to `v0.1` (`outputs/v01_eval_v2metrics.json`):
+  - Exact match: `7/465` (`1.51%`)
+  - Normalized match: `10/465` (`2.15%`)
+  - Base command match: `358/465` (`76.99%`)
+  - Syntax valid: `432/465` (`92.90%`)
+  - Avg flag F1: `0.4277` | Avg token F1: `0.4346`
 - **Prediction diff:** `0 / 465` differences vs `v0.1`.
-- **Root cause:** Confirmed `evaluate.py` loads `--checkpoint` as expected, and both checkpoints share the same seed (`42`), row order, and final step (`2620`). Max `token_emb.weight` diff between `checkpoints/best.pt` and `checkpoints/v02/best.pt` is `6.90e-06`—the 14 repaired rows (`0.17%` of `train`) were too small a change to shift greedy test predictions.
-- **Takeaway:** `v0.2` is a data-hygiene win (`scripts/clean_train.py` + `data/train_clean.jsonl`), not a weight/metric improvement. Next iteration needs a stronger lever (e.g., different seed/schedule, deduplication, or target normalization).
+- **Root cause:** `clean_train.py` repaired `cmd` but left `text` unchanged, and `train.py` trains on `text`. Both runs therefore used the same training text, seed (`42`), row order, and step count (`2620`). The small remaining weight difference (max `token_emb.weight` diff `6.90e-06`) is probably MPS floating-point nondeterminism.
+- **Takeaway:** The effect of the 14 repairs is still untested; `checkpoints/v02/best.pt` is effectively a rerun of `v0.1`. With only `0.17%` of `train` affected, a large metric change is unlikely, so the next iteration still needs a stronger lever (e.g., different schedule, deduplication, or target normalization).
