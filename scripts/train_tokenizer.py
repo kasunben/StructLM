@@ -39,7 +39,8 @@ def train_tokenizer(
     min_frequency: int,
 ) -> Tokenizer:
     """Build and train a ByteLevel BPE tokenizer with StructLM special tokens."""
-    tokenizer = Tokenizer(BPE(unk_token="<|pad|>"))
+    # No unknown token is needed: the full byte alphabet below can encode any text.
+    tokenizer = Tokenizer(BPE())
     tokenizer.pre_tokenizer = ByteLevelPreTokenizer(add_prefix_space=False)
     tokenizer.decoder = ByteLevelDecoder()
 
@@ -47,6 +48,7 @@ def train_tokenizer(
         vocab_size=vocab_size,
         min_frequency=min_frequency,
         special_tokens=SPECIAL_TOKENS,
+        initial_alphabet=ByteLevelPreTokenizer.alphabet(),
         show_progress=True,
     )
 

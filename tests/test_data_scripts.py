@@ -1,6 +1,7 @@
 """Tests for data preparation, cleaning, and error analysis (python -m unittest discover tests)."""
 
 import contextlib
+import importlib.util
 import io
 import json
 import random
@@ -76,6 +77,22 @@ class GroupedSplitTests(unittest.TestCase):
         self.assertEqual(request_key("List  all files."), request_key("list all files"))
         self.assertEqual(command_key("ls -la 'dir'"), command_key('ls  -al "dir"'))
         self.assertNotEqual(command_key("ls -l"), command_key("ls -a"))
+
+
+@unittest.skipUnless(importlib.util.find_spec("tokenizers"), "tokenizers is not installed")
+class TokenizerTests(unittest.TestCase):
+    def test_characters_missing_from_training_survive(self):
+        from scripts.train_tokenizer import train_tokenizer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "train.jsonl")
+            path.write_text(json.dumps(make_row("list files", "ls -l")) + "\n")
+            tokenizer = train_tokenizer(path, vocab_size=300, min_frequency=1)
+
+        text = format_prompt("find 日本 é 🎉", "grep '日本' é")
+        ids = tokenizer.encode(text).ids
+        self.assertNotIn(tokenizer.token_to_id("<|pad|>"), ids)
+        self.assertEqual(tokenizer.decode(ids, skip_special_tokens=False), text)
 
 
 class ErrorAnalysisTests(unittest.TestCase):
