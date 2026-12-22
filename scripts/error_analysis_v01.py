@@ -94,12 +94,16 @@ def classify(pred: str, gold: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--preds", required=True, type=Path, help="JSONL, CSV, or JSON eval predictions")
-    parser.add_argument("--pred-key", default="pred")
-    parser.add_argument("--gold-key", default="target")
+    parser.add_argument("--pred-key", default="pred_cmd")
+    parser.add_argument("--gold-key", default="ref_cmd")
     parser.add_argument("--samples", type=int, default=5)
     args = parser.parse_args()
 
     rows = load_records(args.preds)
+    for key in (args.pred_key, args.gold_key):
+        missing = sum(key not in row for row in rows)
+        if missing:
+            parser.error(f"{missing}/{len(rows)} rows have no '{key}' field; check --pred-key/--gold-key.")
     counts = Counter()
     examples = defaultdict(list)
 
