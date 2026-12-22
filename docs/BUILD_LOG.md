@@ -108,8 +108,8 @@ EOF
 ## Step 6 — Baseline Training (`StructLM v0.1`)
 - **Date:** 2026-12-21
 - **Status:** Passed
-- **Hyperparameters:** *(fill in from `scripts/train.py` defaults/run args)*
-- **Train / Val loss summary:** *(fill in from your training run log)*
+- **Hyperparameters:** `scripts/train.py` defaults: 10 epochs, batch size 32, AdamW `lr=3e-4` → `3e-5` (cosine, 5% warmup), weight decay `0.1`, grad clip `1.0`, seed `42`
+- **Train / Val loss summary:** best validation loss `2.5513` at the final step (`2620`), covering request and command tokens together
 - **Checkpoint path:** `checkpoints/best.pt` (excluded from Git via `.gitignore`)
 - **Sample outputs & `bash -n` checks:** Saved in `docs/eval_v0_1.json`
 - **Notes:**

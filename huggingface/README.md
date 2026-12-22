@@ -23,7 +23,7 @@ license: mit
 - **Parameters:** ~4.27M (`d_model=256`, `n_heads=4`, `n_layers=4`, `max_seq_len=256`, `dropout=0.1`, tied embeddings)
 - **Tokenizer:** Byte-level BPE, 4,096 vocabulary, 5 special tokens (`<|pad|>`, `<|format|>`, `<|input|>`, `<|output|>`, `<|end|>`)
 - **Checkpoint Format:** PyTorch checkpoint (`best.pt`) paired with `config.json` (custom loader; not a `transformers.AutoModelForCausalLM` checkpoint)
-- **Source Code & Masterplan:** GitHub (`structlm`, including `docs/MASTERPLAN.md` and `scripts/evaluate.py`)
+- **Source Code:** GitHub (`kasunben/StructLM`, including `scripts/evaluate.py` and `docs/BUILD_LOG.md`)
 
 ## Training Data & Procedure
 
