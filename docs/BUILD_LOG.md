@@ -4,7 +4,7 @@ Living step-by-step record of execution, verification outputs, and decisions.
 
 **Reference hardware:** MacBook Pro M1 (2020), 16 GB unified memory (`mps` backend) \
 **Last Updated:** December 22, 2026  
-**Current Phase:** Phase 1 Complete (`v0.1` released) → Preparing Phase 2 (`v0.2` Data + Eval) 
+**Current Phase:** Phase 1 Complete (`v0.1` released) → Phase 2 in progress (`v0.2` Data + Eval) 
 
 ---
 
@@ -192,3 +192,35 @@ Trained `v0.2` on the original `data/train_clean.jsonl` (8,374 rows; repairs pre
 - **Prediction diff:** `0 / 465` differences vs `v0.1`.
 - **Root cause:** `clean_train.py` repaired `cmd` but left `text` unchanged, and `train.py` trains on `text`. Both runs therefore used the same training text, seed (`42`), row order, and step count (`2620`). The small remaining weight difference (max `token_emb.weight` diff `6.90e-06`) is probably MPS floating-point nondeterminism.
 - **Takeaway:** The effect of the 14 repairs is still untested; `checkpoints/v02/best.pt` is effectively a rerun of `v0.1`. With only `0.17%` of `train` affected, a large metric change is unlikely, so the next iteration still needs a stronger lever (e.g., different schedule, deduplication, or target normalization).
+
+## v0.2 Step 5 — Grouped Splits & Retrained `v0.1` Baseline (2026-12-22)
+
+The random `v0.1` splits had no exact duplicate pairs across splits, but 165/465 test rows and 182/465 val rows shared a command or a normalized request with `train`.
+
+`scripts/prepare_data.py` now links rows that share a request (ignoring case and punctuation) or a command (ignoring quoting, spacing, and short-flag order), directly or through other rows, and keeps each linked group in one split. It fails if any overlap remains. The 9,304 rows form 6,795 groups (largest: 43), split 8,374 / 465 / 465 as before. `--split-mode random` reproduces the `v0.1` splits exactly.
+
+The `v0.1` recipe was rerun on the grouped splits with default settings, uncleaned commands, seed `42`, and a tokenizer retrained on the new `train` rows:
+
+```bash
+python scripts/prepare_data.py --out-dir data/grouped
+python scripts/train_tokenizer.py --train-file data/grouped/train.jsonl --out checkpoints/v01_grouped/tokenizer.json
+python -m scripts.train --train-file data/grouped/train.jsonl --val-file data/grouped/val.jsonl --tokenizer checkpoints/v01_grouped/tokenizer.json --out-dir checkpoints/v01_grouped
+python -m scripts.evaluate --test-file data/grouped/test.jsonl --checkpoint checkpoints/v01_grouped/best.pt --tokenizer checkpoints/v01_grouped/tokenizer.json --save-all --report-out outputs/v01_grouped_test.json
+```
+
+| Metric | `v0.1`, random test | Baseline, grouped test | Baseline, grouped val |
+| --- | ---: | ---: | ---: |
+| Exact match | `7/465` (`1.51%`) | `8/465` (`1.72%`) | `17/465` (`3.66%`) |
+| Normalized match | `10/465` (`2.15%`) | `8/465` (`1.72%`) | `20/465` (`4.30%`) |
+| Base command match | `358/465` (`76.99%`) | `367/465` (`78.92%`) | `372/465` (`80.00%`) |
+| Always answering `find` | `66.67%` | `65.81%` | `66.67%` |
+| Base match, non-`find` rows | `55/155` (`35.48%`) | `64/159` (`40.25%`) | `65/155` (`41.94%`) |
+| Bash syntax valid | `432/465` (`92.90%`) | `430/465` (`92.47%`) | `432/465` (`92.90%`) |
+| Avg flag F1 | `0.4277` | `0.4105` | `0.4167` |
+| Avg token F1 | `0.4346` | `0.4168` | `0.4331` |
+
+Best validation loss was `2.6137` at the final step (`2620`, `714.6s` on MPS); on command tokens only it was `2.3797`. For `v0.1` on its own val split, these were `2.5513` and `2.2436`.
+
+- **Overlap had little effect on the overall scores.** Flag and token F1 fell by about `0.02`, and the other metrics moved by a few rows either way. In `v0.1`, overlapping rows scored far higher than the rest (flag F1 `0.56` vs `0.35`), but that gap mostly did not carry over, which suggests those rows were also easier.
+- **Caveat:** this is one seed, and the two columns use different test rows, so small differences are not meaningful. Exact match differs by 9 rows between val and test for the same model.
+- **From here:** compare experiments with this baseline on the grouped **val** split, and keep **test** for releases.

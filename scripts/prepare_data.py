@@ -5,11 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
+import shlex
 from pathlib import Path
 from typing import Any
-
-from datasets import load_dataset
-from huggingface_hub import HfApi, hf_hub_download
 
 
 # Candidate column names because dataset schemas can vary slightly across versions.
@@ -42,6 +41,8 @@ def format_prompt(nl: str, cmd: str, fmt: str = "bash") -> str:
 
 def collect_rows(dataset_name: str) -> list[dict[str, str]]:
     """Load all available splits, extract (nl, bash) pairs, and deduplicate."""
+    from datasets import load_dataset  # Imported here so the split helpers work without it.
+
     ds_dict = load_dataset(dataset_name, revision="refs/convert/parquet")
     first_split = next(iter(ds_dict.values()))
     print("Detected columns:", first_split.column_names)
@@ -87,6 +88,70 @@ def collect_rows(dataset_name: str) -> list[dict[str, str]]:
     return records
 
 
+def request_key(nl: str) -> str:
+    """Request text ignoring case, punctuation, and spacing."""
+    return " ".join(re.findall(r"\w+", nl.lower())) or nl
+
+
+def command_key(cmd: str) -> str:
+    """Command ignoring quoting, spacing, and short-flag order (as in normalized_match)."""
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        tokens = cmd.split()
+    return " ".join(
+        "-" + "".join(sorted(tok[1:])) if re.fullmatch(r"-[A-Za-z]{2,}", tok) else tok
+        for tok in tokens
+    )
+
+
+def group_records(records: list[dict[str, str]]) -> list[list[dict[str, str]]]:
+    """Group rows linked, directly or through other rows, by a shared request or command."""
+    parent = list(range(len(records)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first_seen: dict[tuple[str, str], int] = {}
+    for i, row in enumerate(records):
+        for key in (("nl", request_key(row["nl"])), ("cmd", command_key(row["cmd"]))):
+            parent[find(i)] = find(first_seen.setdefault(key, i))
+
+    groups: dict[int, list[dict[str, str]]] = {}
+    for i, row in enumerate(records):
+        groups.setdefault(find(i), []).append(row)
+    return list(groups.values())
+
+
+def split_grouped(
+    records: list[dict[str, str]], val_size: int, test_size: int, rng: random.Random
+) -> dict[str, list[dict[str, str]]]:
+    """Split so that no request or command appears in more than one split."""
+    groups = group_records(records)
+    rng.shuffle(groups)
+    targets = {"test": test_size, "val": val_size}
+    splits: dict[str, list[dict[str, str]]] = {"train": [], "val": [], "test": []}
+    for group in groups:
+        for name, target in targets.items():
+            if len(splits[name]) + len(group) <= target:
+                splits[name].extend(group)
+                break
+        else:
+            splits["train"].extend(group)
+    for rows in splits.values():
+        rng.shuffle(rows)
+
+    for field, key_fn in (("nl", request_key), ("cmd", command_key)):
+        keys = [{key_fn(row[field]) for row in rows} for rows in splits.values()]
+        if keys[0] & keys[1] or keys[0] & keys[2] or keys[1] & keys[2]:
+            raise RuntimeError(f"Grouped splits still share a '{field}' value.")
+    print(f"Grouped {len(records)} rows into {len(groups)} linked groups; no overlap between splits.")
+    return splits
+
+
 def write_jsonl(path: Path, rows: list[dict[str, str]]) -> None:
     """Write one JSON object per line (JSONL)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -102,6 +167,12 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--val-ratio", type=float, default=0.05)
     parser.add_argument("--test-ratio", type=float, default=0.05)
+    parser.add_argument(
+        "--split-mode",
+        choices=("grouped", "random"),
+        default="grouped",
+        help="'grouped' keeps shared requests/commands in one split; 'random' reproduces v0.1.",
+    )
     args = parser.parse_args()
 
     records = collect_rows(args.dataset)
@@ -116,11 +187,14 @@ def main() -> None:
     test_size = max(1, int(total * args.test_ratio))
     train_size = total - val_size - test_size
 
-    splits = {
-        "train": records[:train_size],
-        "val": records[train_size : train_size + val_size],
-        "test": records[train_size + val_size :],
-    }
+    if args.split_mode == "grouped":
+        splits = split_grouped(records, val_size, test_size, rng)
+    else:
+        splits = {
+            "train": records[:train_size],
+            "val": records[train_size : train_size + val_size],
+            "test": records[train_size + val_size :],
+        }
 
     for name, rows in splits.items():
         out_path = args.out_dir / f"{name}.jsonl"
