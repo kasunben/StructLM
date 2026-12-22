@@ -224,3 +224,39 @@ Best validation loss was `2.6137` at the final step (`2620`, `714.6s` on MPS); o
 - **Overlap had little effect on the overall scores.** Flag and token F1 fell by about `0.02`, and the other metrics moved by a few rows either way. In `v0.1`, overlapping rows scored far higher than the rest (flag F1 `0.56` vs `0.35`), but that gap mostly did not carry over, which suggests those rows were also easier.
 - **Caveat:** this is one seed, and the two columns use different test rows, so small differences are not meaningful. Exact match differs by 9 rows between val and test for the same model.
 - **From here:** compare experiments with this baseline on the grouped **val** split, and keep **test** for releases.
+
+## v0.2 Step 6 — Three Experiments on the Grouped Splits (2026-12-22)
+
+Each experiment changes one thing from the previous run. All use seed `42`, uncleaned commands, and the grouped **val** split; **test** was not used.
+
+1. **Tokenizer:** `scripts/train_tokenizer.py` now includes all 256 byte symbols. Before, 122 were missing and encoded as `<|pad|>`, which corrupted text such as `日本`.
+2. **Prompt-loss masking:** experiment 1 plus `--mask-prompt-loss`, so only command tokens and `<|end|>` count toward the loss.
+3. **Longer training:** experiment 2 plus `--epochs 30`.
+
+```bash
+python scripts/train_tokenizer.py --train-file data/grouped/train.jsonl --out checkpoints/exp1_tokenizer/tokenizer.json
+python -m scripts.train --train-file data/grouped/train.jsonl --val-file data/grouped/val.jsonl --tokenizer checkpoints/exp1_tokenizer/tokenizer.json --out-dir checkpoints/exp3_long --mask-prompt-loss --epochs 30
+python -m scripts.evaluate --test-file data/grouped/val.jsonl --checkpoint checkpoints/exp3_long/best.pt --tokenizer checkpoints/exp1_tokenizer/tokenizer.json --save-all --report-out outputs/exp3_long_val.json
+```
+
+| Val metric (`n = 465`) | Baseline | 1: Tokenizer | 2: + Masking | 3: + 30 epochs |
+| --- | ---: | ---: | ---: | ---: |
+| Exact match | `17` (`3.66%`) | `13` (`2.80%`) | `24` (`5.16%`) | `33` (`7.10%`) |
+| Normalized match | `20` (`4.30%`) | `18` (`3.87%`) | `27` (`5.81%`) | `38` (`8.17%`) |
+| Base command match | `372` (`80.00%`) | `369` (`79.35%`) | `374` (`80.43%`) | `369` (`79.35%`) |
+| Base match, non-`find` rows | `65/155` | `62/155` | `69/155` | `72/155` |
+| Bash syntax valid | `432` (`92.90%`) | `425` (`91.40%`) | `416` (`89.46%`) | `429` (`92.26%`) |
+| Avg flag F1 | `0.4167` | `0.4240` | `0.4806` | `0.4924` |
+| Avg token F1 | `0.4331` | `0.4294` | `0.4723` | `0.4961` |
+| Best checkpoint step | `2620` | `2600` | `2600` | `3400` of `7860` |
+
+Paired bootstrap over val rows (95% intervals):
+
+- **Tokenizer:** every interval includes zero, so there is no clear effect on scores. Kept because it no longer loses characters.
+- **Masking:** clear gains in exact match (`+0.9` to `+3.9` points), flag F1 (`+0.028` to `+0.086`), and token F1 (`+0.028` to `+0.058`).
+- **30 epochs vs masking alone:** gains in exact match (`+0.2` to `+3.9` points) and token F1 (`+0.007` to `+0.041`); the flag F1 change is unclear.
+- **All three vs baseline:** exact match `+1.5` to `+5.6` points, flag F1 `+0.043` to `+0.109`, and token F1 `+0.044` to `+0.083`. Base command match and syntax validity show no clear change.
+
+In experiment 3, command loss reached its minimum of `2.1991` at step `3400` (epoch 13), then rose to `2.3506` by step `7860` while training loss kept falling. The 10-epoch schedule stopped too early, and 30 epochs overfits.
+
+**Caveats:** one seed, and the intervals cover row sampling only. The same val rows were used to select checkpoints and compare experiments, so these scores may be slightly optimistic.
