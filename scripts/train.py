@@ -18,10 +18,12 @@ from models.tiny_gpt import TinyGPT, TinyGPTConfig
 class JsonlCausalDataset(Dataset):
     """Tokenizes JSONL prompt rows into shifted (input_ids, targets) pairs."""
 
-    def __init__(self, jsonl_path: Path, tokenizer: Tokenizer, max_seq_len: int, pad_id: int) -> None:
+    def __init__(self, jsonl_path: Path, tokenizer: Tokenizer, max_seq_len: int, pad_id: int, mask_prompt: bool = False) -> None:
         self.samples: list[list[int]] = []
         self.max_seq_len = max_seq_len
         self.pad_id = pad_id
+        # With mask_prompt, only tokens after <|output|> (the command and <|end|>) count toward loss.
+        self.output_id = tokenizer.token_to_id("<|output|>") if mask_prompt else None
 
         with jsonl_path.open("r", encoding="utf-8") as f:
             for line in f:
@@ -42,6 +44,9 @@ class JsonlCausalDataset(Dataset):
         ids = self.samples[idx]
         x = ids[:-1]
         y = ids[1:]
+        if self.output_id is not None:
+            prompt_len = ids.index(self.output_id) if self.output_id in ids else len(y)
+            y = [self.pad_id] * prompt_len + y[prompt_len:]
 
         # Pad to fixed length for simple, predictable MPS batches.
         pad_len = self.max_seq_len - len(x)
@@ -56,6 +61,8 @@ def select_device(requested: str) -> torch.device:
     if requested == "auto":
         if torch.backends.mps.is_available():
             return torch.device("mps")
+        if torch.cuda.is_available():
+            return torch.device("cuda")
         return torch.device("cpu")
     return torch.device(requested)
 
@@ -95,6 +102,7 @@ def save_checkpoint(
     step: int,
     val_loss: float,
     config: TinyGPTConfig,
+    run_args: dict[str, object],
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
@@ -105,6 +113,7 @@ def save_checkpoint(
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "config": config.__dict__,
+            "run_args": run_args,
         },
         path,
     )
@@ -125,6 +134,15 @@ def main() -> None:
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--eval-every", type=int, default=200)
     parser.add_argument("--max-seq-len", type=int, default=256)
+    parser.add_argument("--d-model", type=int, default=256)
+    parser.add_argument("--n-heads", type=int, default=4)
+    parser.add_argument("--n-layers", type=int, default=4)
+    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument(
+        "--mask-prompt-loss",
+        action="store_true",
+        help="Train on, and select checkpoints by, command-token loss only.",
+    )
     parser.add_argument("--device", type=str, default="auto")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -140,19 +158,25 @@ def main() -> None:
     if pad_id is None:
         raise ValueError("Tokenizer is missing required <|pad|> token.")
 
-    train_ds = JsonlCausalDataset(args.train_file, tokenizer, args.max_seq_len, pad_id)
-    val_ds = JsonlCausalDataset(args.val_file, tokenizer, args.max_seq_len, pad_id)
+    train_ds = JsonlCausalDataset(args.train_file, tokenizer, args.max_seq_len, pad_id, args.mask_prompt_loss)
+    val_ds = JsonlCausalDataset(args.val_file, tokenizer, args.max_seq_len, pad_id, args.mask_prompt_loss)
+    # Always report command-only loss so masked and unmasked runs can be compared.
+    val_cmd_ds = JsonlCausalDataset(args.val_file, tokenizer, args.max_seq_len, pad_id, mask_prompt=True)
 
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, drop_last=False)
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, drop_last=False)
+    # Iterating a DataLoader draws from its generator; a separate one keeps the training order unchanged.
+    val_cmd_loader = DataLoader(
+        val_cmd_ds, batch_size=args.batch_size, shuffle=False, drop_last=False, generator=torch.Generator()
+    )
 
     cfg = TinyGPTConfig(
         vocab_size=tokenizer.get_vocab_size(),
-        d_model=256,
-        n_heads=4,
-        n_layers=4,
+        d_model=args.d_model,
+        n_heads=args.n_heads,
+        n_layers=args.n_layers,
         max_seq_len=args.max_seq_len,
-        dropout=0.1,
+        dropout=args.dropout,
         pad_token_id=pad_id,
         tie_weights=True,
     )
@@ -185,6 +209,7 @@ def main() -> None:
         f"Train={len(train_ds)} | Val={len(val_ds)} | TotalSteps={total_steps}"
     )
 
+    run_args = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     best_val_loss = float("inf")
     step = 0
     start_time = time.time()
@@ -209,16 +234,18 @@ def main() -> None:
 
             if step % args.eval_every == 0 or step == total_steps:
                 val_loss = evaluate(model, val_loader, device)
+                val_cmd_loss = evaluate(model, val_cmd_loader, device)
                 elapsed = time.time() - start_time
                 print(
                     f"epoch={epoch}/{args.epochs} step={step}/{total_steps} "
                     f"lr={lr:.6f} train_loss={loss.item():.4f} val_loss={val_loss:.4f} "
+                    f"val_cmd_loss={val_cmd_loss:.4f} "
                     f"elapsed={elapsed:.1f}s"
                 )
-                save_checkpoint(args.out_dir / "last.pt", model, optimizer, epoch, step, val_loss, cfg)
+                save_checkpoint(args.out_dir / "last.pt", model, optimizer, epoch, step, val_loss, cfg, run_args)
                 if val_loss < best_val_loss:
                     best_val_loss = val_loss
-                    save_checkpoint(args.out_dir / "best.pt", model, optimizer, epoch, step, val_loss, cfg)
+                    save_checkpoint(args.out_dir / "best.pt", model, optimizer, epoch, step, val_loss, cfg, run_args)
 
     print(f"Training complete. Best val_loss={best_val_loss:.4f}")
 
