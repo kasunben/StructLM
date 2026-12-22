@@ -28,7 +28,9 @@ structlm/
 │   ├── prepare_data.py   # Dataset cleaning, deduplication, splitting, formatting
 │   ├── train_tokenizer.py# 4,096-vocab BPE tokenizer training
 │   ├── train.py          # MPS/CPU training loop with cosine LR and checkpointing
+│   ├── evaluate.py       # Test metrics and prediction reports
 │   └── generate.py       # CLI inference script
+├── tests/                # Unit tests for the data and analysis scripts
 └── tokenizer/
     └── structlm_tokenizer.json
 ```
@@ -43,6 +45,8 @@ Create and activate a virtual environment, then run `pip install -r requirements
 python scripts/prepare_data.py
 python scripts/train_tokenizer.py
 ```
+
+Rows that share a request or command stay in the same split. To reproduce the released `v0.1` splits, add `--split-mode random` to `prepare_data.py`.
 
 ### 3. Train (`mps` / `cpu`)
 ```bash
@@ -62,6 +66,21 @@ python -m scripts.generate --temperature 0.0 --max-new-tokens 64
 - `find files larger than 100M in /var/log` $\rightarrow$ `find /var/log -size +10M`
 
 Small models trained on ~8.3k examples capture common CLI idioms well, but can drift on exact flags, paths, or rare literals.
+
+## Evaluation
+
+Greedy decoding on 465 test rows. The released `v0.1` weights use random splits; the baseline reruns the same recipe on grouped splits with no shared requests or commands.
+
+| Metric | `v0.1` (random) | Baseline (grouped) |
+| :--- | ---: | ---: |
+| Exact match | 1.51% | 1.72% |
+| Base command match | 76.99% | 78.92% |
+| Always answering `find` | 66.67% | 65.81% |
+| Bash syntax valid | 92.90% | 92.47% |
+| Avg flag F1 | 0.4277 | 0.4105 |
+| Avg token F1 | 0.4346 | 0.4168 |
+
+See [docs/BUILD_LOG.md](docs/BUILD_LOG.md) for details. Run the tests with `python -m unittest discover tests`.
 
 ## Model Weights & Tokenizer
 The `v0.1` checkpoint (`best.pt`), config, tokenizer, and model card are hosted on Hugging Face:
