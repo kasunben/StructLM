@@ -36,7 +36,7 @@ structlm/
 ## Quickstart
 
 ### 1. Environment
-Create and activate a virtual environment, then install PyTorch and `tokenizers` (pin `tokenizers<1.0` if using the `ByteLevel` pre-tokenizer/decoder API from `scripts/train_tokenizer.py`).
+Create and activate a virtual environment, then run `pip install -r requirements.txt`. See [docs/SETUP.md](docs/SETUP.md).
 
 ### 2. Prepare Data & Tokenizer
 ```bash
